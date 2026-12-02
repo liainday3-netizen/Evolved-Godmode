@@ -21,14 +21,14 @@ const panel: React.CSSProperties = { background: "rgba(13,18,27,.92)", border: "
 const muted: React.CSSProperties = { color: "#8296a3", fontSize: 12 };
 const cyan = "#16d9e8";
 const networks = [
-  { id: "ethereum", name: "Ethereum", family: "evm", chainId: "0x1", status: "Wallet read access; DEX integration pending" },
-  { id: "base", name: "Base", family: "evm", chainId: "0x2105", status: "Wallet read access; DEX integration pending" },
-  { id: "polygon", name: "Polygon", family: "evm", chainId: "0x89", status: "Wallet read access; DEX integration pending" },
-  { id: "arbitrum", name: "Arbitrum One", family: "evm", chainId: "0xa4b1", status: "Wallet read access; DEX integration pending" },
-  { id: "optimism", name: "Optimism", family: "evm", chainId: "0xa", status: "Wallet read access; DEX integration pending" },
-  { id: "bnb", name: "BNB Smart Chain", family: "evm", chainId: "0x38", status: "Wallet read access; DEX integration pending" },
-  { id: "avalanche", name: "Avalanche C-Chain", family: "evm", chainId: "0xa86a", status: "Wallet read access; DEX integration pending" },
-  { id: "solana", name: "Solana", family: "solana", chainId: "mainnet-beta", status: "Wallet read access; DEX integration pending" }
+  { id: "ethereum", name: "Ethereum", family: "evm", chainId: "0x1", symbol: "ETH", decimals: 18, rpc: "https://ethereum-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "base", name: "Base", family: "evm", chainId: "0x2105", symbol: "ETH", decimals: 18, rpc: "https://base-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "polygon", name: "Polygon", family: "evm", chainId: "0x89", symbol: "POL", decimals: 18, rpc: "https://polygon-bor-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "arbitrum", name: "Arbitrum One", family: "evm", chainId: "0xa4b1", symbol: "ETH", decimals: 18, rpc: "https://arbitrum-one-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "optimism", name: "Optimism", family: "evm", chainId: "0xa", symbol: "ETH", decimals: 18, rpc: "https://optimism-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "bnb", name: "BNB Smart Chain", family: "evm", chainId: "0x38", symbol: "BNB", decimals: 18, rpc: "https://bsc-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "avalanche", name: "Avalanche C-Chain", family: "evm", chainId: "0xa86a", symbol: "AVAX", decimals: 18, rpc: "https://avalanche-c-chain-rpc.publicnode.com", status: "Public RPC read access; DEX integration pending" },
+  { id: "solana", name: "Solana", family: "solana", chainId: "mainnet-beta", symbol: "SOL", decimals: 9, rpc: "https://api.mainnet-beta.solana.com", status: "Public RPC read access; DEX integration pending" }
 ];
 
 export default function Geometria() {
@@ -48,6 +48,10 @@ export default function Geometria() {
   const [notice, setNotice] = useState("Connect a wallet to view your on-chain account. No funds or keys are held by GODMODE.");
   const [providerAvailable, setProviderAvailable] = useState(false);
   const [walletFamily, setWalletFamily] = useState<"evm" | "solana" | "">("");
+  const [nativeBalance, setNativeBalance] = useState<string>("");
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceError, setBalanceError] = useState("");
+  const [balanceUpdatedAt, setBalanceUpdatedAt] = useState("");
 
   const selectedNetwork = networks.find((item) => item.id === network) ?? networks[1];
 
@@ -164,6 +168,59 @@ export default function Geometria() {
     ? walletFamily === "solana"
     : walletFamily === "evm" && chainId.toLowerCase() === activeNetwork.chainId;
 
+  useEffect(() => {
+    let cancelled = false;
+    const readBalance = async () => {
+      if (!account || !chainMatches) {
+        setNativeBalance("");
+        setBalanceError(account ? "Switch your wallet to the selected network to read its balance." : "");
+        setBalanceLoading(false);
+        return;
+      }
+      setBalanceLoading(true);
+      setBalanceError("");
+      try {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 12000);
+        try {
+          const body = isSolana
+            ? { jsonrpc: "2.0", id: 1, method: "getBalance", params: [account, { commitment: "confirmed" }] }
+            : { jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: [account, "latest"] };
+          const response = await fetch(activeNetwork.rpc, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: controller.signal
+          });
+          if (!response.ok) throw new Error("Public RPC request failed (" + response.status + ").");
+          const payload = await response.json();
+          if (payload.error) throw new Error(payload.error.message || "RPC provider returned an error.");
+          const raw = isSolana ? payload.result?.value : payload.result;
+          if (raw === undefined || raw === null) throw new Error("The RPC provider returned no balance.");
+          const baseUnits = isSolana ? BigInt(raw) : BigInt(raw);
+          const divisor = 10n ** BigInt(activeNetwork.decimals);
+          const whole = baseUnits / divisor;
+          const fraction = (baseUnits % divisor).toString().padStart(activeNetwork.decimals, "0").slice(0, 6).replace(/0+$/, "");
+          const formatted = fraction ? whole.toString() + "." + fraction : whole.toString();
+          if (!cancelled) {
+            setNativeBalance(formatted);
+            setBalanceUpdatedAt(new Date().toLocaleTimeString());
+            setBalanceError("");
+          }
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      } catch (error) {
+        if (!cancelled) setBalanceError(error instanceof Error ? error.message : "Unable to read native balance.");
+      } finally {
+        if (!cancelled) setBalanceLoading(false);
+      }
+    };
+    void readBalance();
+    const timer = window.setInterval(readBalance, 30000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [account, chainMatches, activeNetwork.id, activeNetwork.rpc, activeNetwork.decimals, activeNetwork.symbol, isSolana]);
+
   return <main style={{ minHeight: "100vh", background: "#070b10", color: "#e8f2f5", fontFamily: "Inter,system-ui,sans-serif", padding: "0 16px 48px" }}>
     <style>{`@media(min-width:760px){.geo-grid{grid-template-columns:1.5fr 1fr!important}.geo-tabs{grid-template-columns:repeat(5,1fr)!important}} .geo-btn{transition:.18s ease}.geo-btn:hover{filter:brightness(1.15);transform:translateY(-1px)} input,select{color-scheme:dark}`}</style>
     <div style={{ maxWidth: 1180, margin: "0 auto" }}>
@@ -232,7 +289,18 @@ export default function Geometria() {
             <div style={{ ...muted, background: "#101c23", padding: 12, borderRadius: 8, lineHeight: 1.6 }}>Quote unavailable until a verified {activeNetwork.name} router, token list and liquidity source are configured. No estimated rate is fabricated.</div>
             <button disabled style={{ background: "#16444a", color: "#78aeb2", border: 0, borderRadius: 9, padding: 14, fontWeight: 800, cursor: "not-allowed" }}>Swap unavailable — integration pending</button>
           </div>}
-          {tab === "liquidity" || tab === "portfolio" ? <div style={{ ...muted, minHeight: 170, display: "grid", placeItems: "center", textAlign: "center", lineHeight: 1.8, padding: 18 }}>{notice}</div> : null}
+          {tab === "portfolio" && <div style={{ display: "grid", gap: 12 }}>
+            <strong>On-chain wallet balance</strong>
+            <div style={{ background: "#091219", border: "1px solid #28505a", borderRadius: 10, padding: 16 }}>
+              <div style={muted}>{selectedNetwork.name} native asset</div>
+              <div style={{ fontSize: 27, fontWeight: 850, marginTop: 8, color: "#bafaff", fontVariantNumeric: "tabular-nums" }}>{account && chainMatches ? (balanceLoading && !nativeBalance ? "Reading…" : nativeBalance || "—") : "—"} <span style={{ fontSize: 13, color: "#8296a3" }}>{selectedNetwork.symbol}</span></div>
+              <div style={{ ...muted, marginTop: 8 }}>{balanceUpdatedAt ? "Last updated " + balanceUpdatedAt + " · refreshes every 30 seconds" : "Read-only balance from a public RPC endpoint."}</div>
+              {balanceError && <div role="status" style={{ color: "#e6c276", fontSize: 12, marginTop: 10 }}>{balanceError}</div>}
+              {!account && <div style={{ ...muted, marginTop: 10 }}>Connect your wallet to read its public on-chain balance.</div>}
+            </div>
+            <div style={{ ...muted, lineHeight: 1.7 }}>This first portfolio milestone reads only the selected network's native coin. Token balances, NFTs, DeFi positions and transaction history are not yet included. Public RPC availability can vary.</div>
+          </div>}
+          {tab === "liquidity" && <div style={{ ...muted, minHeight: 170, display: "grid", placeItems: "center", textAlign: "center", lineHeight: 1.8, padding: 18 }}>{notice}</div>}
           <div style={{ ...muted, marginTop: 15, borderTop: "1px solid #1b2c35", paddingTop: 12 }}>Network status: {activeNetwork?.status}</div>
         </section>
 
