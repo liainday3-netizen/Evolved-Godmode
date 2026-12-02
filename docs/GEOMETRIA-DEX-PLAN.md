@@ -54,3 +54,28 @@ The new route and mobile-responsive workspace are in place. The UI supports EVM 
 - Testnet-only end-to-end swap with fork/simulation tests on each chain family.
 - Independent smart-contract/program and integration security review.
 - Mainnet deployment only after the user confirms verified chain/token addresses, router/programs and risk settings.
+
+
+## Capital-constrained launch plan (initial capital: approximately US$20)
+
+The product must not depend on user capital to pay for infrastructure or provide liquidity.
+
+### Operating principles
+- Spend US$0 on paid RPC plans, premium analytics, audits, token listings, marketing or liquidity incentives during the prototype phase.
+- Use local development, free-tier/public testnet infrastructure where terms and reliability permit, and clearly labelled testnet assets.
+- Do not seed a liquidity pool with the user's US$20. A tiny pool is vulnerable to price impact, manipulation and loss; it is not meaningful DEX liquidity.
+- Do not use the US$20 as a live trading bankroll or promise that it can generate income. Keep it outside the prototype while the product is tested.
+- Do not borrow, leverage, bridge, or buy speculative tokens to make the demo look active.
+- Never represent testnet tokens, simulated NAV, paper fills, indicative quotes or unverified prices as real assets or realised performance.
+
+### Milestones
+1. **No-cost prototype:** UI, wallet read-only connection, chain metadata, token-address verification workflow and paper trading.
+2. **Testnet validation:** wallet connection and transaction simulation on one EVM testnet and Solana devnet; no mainnet funds.
+3. **Read-only mainnet data:** public balances, token metadata and DEX pool/quote data from trusted sources, each with provenance and timestamps.
+4. **User-signed execution:** enable only after router/program allowlists, simulation, slippage and price-impact caps, chain mismatch protection, replay/nonce handling, error handling and independent review.
+5. **Mainnet expansion:** roll out one chain at a time after each chain passes its own release gates.
+
+### Revenue and funding
+- First pursue a useful free product and organic adoption.
+- Consider transparent subscription features (analytics, alerts, portfolio tools) only after the core product works; do not charge users for access to funds or imply guaranteed returns.
+- No token launch, presale, yield promise, liquidity mining, or custody feature is part of this initial budget plan.
