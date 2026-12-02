@@ -296,6 +296,11 @@ export default function Home() {
               color={Colors.accentGold}
               onClick={() => navigate("/trading")}
             />
+            <NavBtn
+              label="◎ DEX"
+              color="#16D9E8"
+              onClick={() => navigate("/geometria")}
+            />
             <button
               onClick={() => navigate("/pricing")}
               style={{
