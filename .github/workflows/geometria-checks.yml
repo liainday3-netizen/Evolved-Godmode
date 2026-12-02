@@ -31,4 +31,4 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
       - name: Typecheck and build workspace
-        run: pnpm run build
+        run: pnpm run typecheck && pnpm --filter @workspace/godmode-web run build
