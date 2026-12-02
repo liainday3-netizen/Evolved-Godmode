@@ -7,12 +7,29 @@ type Eip1193Provider = {
   on?: (event: string, listener: (...args: unknown[]) => void) => void;
   removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 };
-declare global { interface Window { ethereum?: Eip1193Provider } }
+type SolanaProvider = {
+  isPhantom?: boolean;
+  publicKey?: { toString(): string } | null;
+  connect(): Promise<{ publicKey: { toString(): string } }>;
+  disconnect?: () => Promise<void>;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
+  removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
+};
+declare global { interface Window { ethereum?: Eip1193Provider; solana?: SolanaProvider } }
 
 const panel: React.CSSProperties = { background: "rgba(13,18,27,.92)", border: "1px solid #1c3440", borderRadius: 14, padding: 18 };
 const muted: React.CSSProperties = { color: "#8296a3", fontSize: 12 };
 const cyan = "#16d9e8";
-const networks = [{ id: "ethereum", name: "Ethereum", status: "Chain integration pending" }, { id: "base", name: "Base", status: "Chain integration pending" }, { id: "polygon", name: "Polygon", status: "Chain integration pending" }, { id: "arbitrum", name: "Arbitrum", status: "Chain integration pending" }];
+const networks = [
+  { id: "ethereum", name: "Ethereum", family: "evm", chainId: "0x1", status: "Wallet read access; DEX integration pending" },
+  { id: "base", name: "Base", family: "evm", chainId: "0x2105", status: "Wallet read access; DEX integration pending" },
+  { id: "polygon", name: "Polygon", family: "evm", chainId: "0x89", status: "Wallet read access; DEX integration pending" },
+  { id: "arbitrum", name: "Arbitrum One", family: "evm", chainId: "0xa4b1", status: "Wallet read access; DEX integration pending" },
+  { id: "optimism", name: "Optimism", family: "evm", chainId: "0xa", status: "Wallet read access; DEX integration pending" },
+  { id: "bnb", name: "BNB Smart Chain", family: "evm", chainId: "0x38", status: "Wallet read access; DEX integration pending" },
+  { id: "avalanche", name: "Avalanche C-Chain", family: "evm", chainId: "0xa86a", status: "Wallet read access; DEX integration pending" },
+  { id: "solana", name: "Solana", family: "solana", chainId: "mainnet-beta", status: "Wallet read access; DEX integration pending" }
+];
 
 export default function Geometria() {
   const [, navigate] = useLocation();
@@ -26,18 +43,32 @@ export default function Geometria() {
   const [amount, setAmount] = useState("");
   const [notice, setNotice] = useState("Connect a wallet to view your on-chain account. No funds or keys are held by GODMODE.");
   const [providerAvailable, setProviderAvailable] = useState(false);
+  const [walletFamily, setWalletFamily] = useState<"evm" | "solana" | "">("");
 
-  useEffect(() => { setProviderAvailable(Boolean(window.ethereum)); }, []);
+  const selectedNetwork = networks.find((item) => item.id === network) ?? networks[1];
+  const isSolana = selectedNetwork.family === "solana";
+
+  useEffect(() => {
+    setProviderAvailable(isSolana ? Boolean(window.solana) : Boolean(window.ethereum));
+  }, [isSolana]);
 
   const refreshWallet = useCallback(async () => {
-    if (!window.ethereum) return;
     try {
+      if (selectedNetwork.family === "solana") {
+        const key = window.solana?.publicKey?.toString() ?? "";
+        setAccount(key);
+        setChainId(key ? "mainnet-beta (wallet-reported)" : "");
+        setWalletFamily(key ? "solana" : "");
+        return;
+      }
+      if (!window.ethereum) { setAccount(""); setChainId(""); setWalletFamily(""); return; }
       const accounts = await window.ethereum.request({ method: "eth_accounts" }) as string[];
       const chain = await window.ethereum.request({ method: "eth_chainId" }) as string;
       setAccount(accounts?.[0] ?? "");
       setChainId(chain ?? "");
+      setWalletFamily(accounts?.[0] ? "evm" : "");
     } catch { setWalletError("Unable to read wallet connection."); }
-  }, []);
+  }, [selectedNetwork.family]);
 
   useEffect(() => {
     void refreshWallet();
@@ -49,19 +80,32 @@ export default function Geometria() {
       window.ethereum?.removeListener?.("accountsChanged", onAccounts);
       window.ethereum?.removeListener?.("chainChanged", onChain);
     };
-  }, [refreshWallet]);
+  }, [refreshWallet, network]);
 
   const connectWallet = async () => {
     setWalletError("");
-    if (!window.ethereum) {
-      setWalletError("No injected wallet detected. Open this app in MetaMask, Rabby or another EIP-1193 wallet browser.");
-      return;
-    }
     try {
-      const accounts = await window.ethereum.request({ method: "eth_requestAccounts" }) as string[];
-      const chain = await window.ethereum.request({ method: "eth_chainId" }) as string;
-      setAccount(accounts?.[0] ?? "");
-      setChainId(chain ?? "");
+      if (selectedNetwork.family === "solana") {
+        if (!window.solana?.connect) {
+          setWalletError("No compatible Solana wallet detected. Open this app in a wallet browser such as Phantom.");
+          return;
+        }
+        const result = await window.solana.connect();
+        const key = result.publicKey.toString();
+        setAccount(key);
+        setChainId("mainnet-beta (wallet-reported)");
+        setWalletFamily("solana");
+      } else {
+        if (!window.ethereum) {
+          setWalletError("No EVM wallet detected. Open this app in MetaMask, Rabby or another EIP-1193 wallet browser.");
+          return;
+        }
+        const accounts = await window.ethereum.request({ method: "eth_requestAccounts" }) as string[];
+        const chain = await window.ethereum.request({ method: "eth_chainId" }) as string;
+        setAccount(accounts?.[0] ?? "");
+        setChainId(chain ?? "");
+        setWalletFamily("evm");
+      }
       setNotice("Wallet connected. This milestone is read-only: swaps, approvals and signatures are not enabled.");
     } catch (error) {
       setWalletError(error instanceof Error ? error.message : "Wallet connection was rejected.");
@@ -69,8 +113,10 @@ export default function Geometria() {
   };
 
   const disconnectWallet = () => {
+    if (walletFamily === "solana") void window.solana?.disconnect?.().catch(() => {});
     setAccount("");
     setChainId("");
+    setWalletFamily("");
     setNotice("Wallet disconnected in this interface. For full revocation, use your wallet's connected-sites settings.");
   };
 
@@ -86,7 +132,10 @@ export default function Geometria() {
   };
 
   const shortAddress = account ? account.slice(0, 6) + "..." + account.slice(-4) : "";
-  const activeNetwork = networks.find((item) => item.id === network);
+  const activeNetwork = selectedNetwork;
+  const chainMatches = isSolana
+    ? walletFamily === "solana"
+    : walletFamily === "evm" && chainId.toLowerCase() === activeNetwork.chainId;
 
   return <main style={{ minHeight: "100vh", background: "#070b10", color: "#e8f2f5", fontFamily: "Inter,system-ui,sans-serif", padding: "0 16px 48px" }}>
     <style>{`@media(min-width:760px){.geo-grid{grid-template-columns:1.5fr 1fr!important}.geo-tabs{grid-template-columns:repeat(4,1fr)!important}} .geo-btn{transition:.18s ease}.geo-btn:hover{filter:brightness(1.15);transform:translateY(-1px)} input,select{color-scheme:dark}`}</style>
@@ -113,7 +162,7 @@ export default function Geometria() {
         <section style={panel}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <div><div style={{ ...muted, letterSpacing: 1.5 }}>DEX WORKSPACE</div><div style={{ fontSize: 19, fontWeight: 750, marginTop: 5 }}>Trade & manage</div></div>
-            <select value={network} onChange={(e) => setNetwork(e.target.value)} style={{ background: "#0a141b", border: "1px solid #28505a", borderRadius: 8, padding: "9px 12px" }}>{networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
+            <select value={network} onChange={(e) => { setNetwork(e.target.value); setAccount(""); setChainId(""); setWalletFamily(""); setWalletError(""); }} style={{ background: "#0a141b", border: "1px solid #28505a", borderRadius: 8, padding: "9px 12px" }}>{networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
           </div>
           <div className="geo-tabs" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 7, margin: "18px 0" }}>
             {["swap", "liquidity", "portfolio", "markets"].map((item) => <button key={item} className="geo-btn" onClick={() => switchTab(item)} style={{ background: tab === item ? "#10343b" : "#0b151d", border: "1px solid " + (tab === item ? "#167f89" : "#21333d"), color: tab === item ? "#aafaff" : "#91a4ae", padding: "11px 8px", borderRadius: 8, textTransform: "uppercase", fontSize: 10, fontWeight: 800, letterSpacing: 1, cursor: "pointer" }}>{item}</button>)}
@@ -130,7 +179,7 @@ export default function Geometria() {
               <div style={{ flex: 1, fontSize: 23, color: "#728792" }}>—</div>
               <select value={to} onChange={(e) => setTo(e.target.value)} style={{ background: "#14232b", border: 0, borderRadius: 7, padding: "0 9px" }}>{["GEO","ETH","USDC","USDT","WETH"].map((t) => <option key={t}>{t}</option>)}</select>
             </div>
-            <div style={{ ...muted, background: "#101c23", padding: 12, borderRadius: 8, lineHeight: 1.6 }}>Quote unavailable until a verified {activeNetwork?.name} router, token list and liquidity source are configured. No estimated rate is fabricated.</div>
+            <div style={{ ...muted, background: "#101c23", padding: 12, borderRadius: 8, lineHeight: 1.6 }}>Quote unavailable until a verified {activeNetwork.name} router, token list and liquidity source are configured. No estimated rate is fabricated.</div>
             <button disabled style={{ background: "#16444a", color: "#78aeb2", border: 0, borderRadius: 9, padding: 14, fontWeight: 800, cursor: "not-allowed" }}>Swap unavailable — integration pending</button>
           </div>}
           {tab !== "swap" && <div style={{ ...muted, minHeight: 170, display: "grid", placeItems: "center", textAlign: "center", lineHeight: 1.8, padding: 18 }}>{notice}</div>}
@@ -141,10 +190,11 @@ export default function Geometria() {
           <section style={panel}>
             <div style={{ ...muted, letterSpacing: 1.5 }}>WALLET OVERVIEW</div>
             <div style={{ fontSize: 22, fontWeight: 800, margin: "12px 0 5px" }}>{account ? shortAddress : "Not connected"}</div>
-            <div style={muted}>Chain ID: {chainId || "—"}</div>
+            <div style={muted}>Wallet network: {chainId || "—"}</div>
+            <div style={{ color: chainMatches ? "#36df9b" : "#e6c276", fontSize: 12, marginTop: 8 }}>{account ? (chainMatches ? "Wallet family matches selected network" : "Check wallet network before using this network") : "No wallet connected"}</div>
             <div style={{ borderTop: "1px solid #1b2c35", marginTop: 16, paddingTop: 13, ...muted, lineHeight: 1.7 }}>Public address only. Private keys and seed phrases are never requested, transmitted or stored by this app.</div>
             {walletError && <div role="alert" style={{ color: "#ff8d8d", fontSize: 12, marginTop: 12 }}>{walletError}</div>}
-            {!providerAvailable && <div style={{ color: "#e6c276", fontSize: 12, marginTop: 12 }}>Open in a compatible wallet browser to connect.</div>}
+            {!providerAvailable && <div style={{ color: "#e6c276", fontSize: 12, marginTop: 12 }}>{isSolana ? "Open in a Solana wallet browser such as Phantom." : "Open in an EVM wallet browser such as MetaMask or Rabby."}</div>}
           </section>
           <section style={panel}>
             <div style={{ color: cyan, fontSize: 10, fontWeight: 800, letterSpacing: 1.5 }}>SECURITY BY DESIGN</div>
@@ -154,9 +204,9 @@ export default function Geometria() {
       </div>
 
       <section style={{ ...panel, marginTop: 14 }}>
-        <div style={{ color: cyan, fontSize: 10, fontWeight: 800, letterSpacing: 1.5 }}>GEOMETRIA BUILD STATUS</div>
+        <div style={{ color: cyan, fontSize: 10, fontWeight: 800, letterSpacing: 1.5 }}>MULTI-CHAIN BUILD STATUS</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginTop: 14 }}>
-          {[["Wallet adapter","Connected-wallet read access"],["DEX router","Awaiting chain + contract"],["Price quotes","Awaiting trusted liquidity source"],["Liquidity pools","Awaiting verified pool contracts"]].map(([title,desc]) => <div key={title} style={{ background: "#09141a", borderRadius: 9, padding: 12 }}><div style={{ fontWeight: 700, fontSize: 13 }}>{title}</div><div style={{ ...muted, marginTop: 6, lineHeight: 1.5 }}>{desc}</div></div>)}
+          {[["EVM networks","Ethereum, Base, Polygon, Arbitrum, Optimism, BNB Chain, Avalanche"],["Solana","Wallet public-key adapter foundation"],["DEX routing","Awaiting audited chain-specific aggregators"],["Token registry","Awaiting verified contract/mint allowlists"]].map(([title,desc]) => <div key={title} style={{ background: "#09141a", borderRadius: 9, padding: 12 }}><div style={{ fontWeight: 700, fontSize: 13 }}>{title}</div><div style={{ ...muted, marginTop: 6, lineHeight: 1.5 }}>{desc}</div></div>)}
         </div>
       </section>
       <footer style={{ ...muted, textAlign: "center", padding: "22px 0", lineHeight: 1.7 }}>GEOMETRIA is software infrastructure, not a promise of returns. On-chain transactions can be irreversible and assets can lose value. Verify every token and contract address independently.</footer>
