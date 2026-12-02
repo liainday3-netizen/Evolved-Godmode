@@ -79,3 +79,16 @@ The product must not depend on user capital to pay for infrastructure or provide
 - First pursue a useful free product and organic adoption.
 - Consider transparent subscription features (analytics, alerts, portfolio tools) only after the core product works; do not charge users for access to funds or imply guaranteed returns.
 - No token launch, presale, yield promise, liquidity mining, or custody feature is part of this initial budget plan.
+
+
+## Wallet receive and market feed milestone
+
+The GEOMETRIA interface now includes:
+- A **Deposit / Receive** view that displays the connected wallet's public address for the selected network and provides copy-address functionality.
+- Clear network-mismatch and wrong-chain warnings. The app does not generate or control a deposit address.
+- A **Markets** view that reads a global market snapshot from the CoinGecko public markets endpoint and refreshes every 60 seconds. Provider rate limits and outages are surfaced; global market prices are not represented as executable DEX quotes.
+
+Important scope distinction:
+- Wallet receive means a user sends assets directly to their own connected wallet address. It is not a custodial deposit to GODMODE.
+- Smart-contract vault deposits, staking, pooled balances, fiat on-ramps and bridge deposits are not enabled. They require verified contract/program addresses, audited code, explicit withdrawal paths, chain-specific risk controls and legal/compliance review.
+- Live market feed is a provider-backed global snapshot, not yet chain-specific pool liquidity, order routing or guaranteed real-time tick data.
