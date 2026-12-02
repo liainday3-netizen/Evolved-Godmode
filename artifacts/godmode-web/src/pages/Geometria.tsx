@@ -165,7 +165,7 @@ export default function Geometria() {
     : walletFamily === "evm" && chainId.toLowerCase() === activeNetwork.chainId;
 
   return <main style={{ minHeight: "100vh", background: "#070b10", color: "#e8f2f5", fontFamily: "Inter,system-ui,sans-serif", padding: "0 16px 48px" }}>
-    <style>{`@media(min-width:760px){.geo-grid{grid-template-columns:1.5fr 1fr!important}.geo-tabs{grid-template-columns:repeat(4,1fr)!important}} .geo-btn{transition:.18s ease}.geo-btn:hover{filter:brightness(1.15);transform:translateY(-1px)} input,select{color-scheme:dark}`}</style>
+    <style>{`@media(min-width:760px){.geo-grid{grid-template-columns:1.5fr 1fr!important}.geo-tabs{grid-template-columns:repeat(5,1fr)!important}} .geo-btn{transition:.18s ease}.geo-btn:hover{filter:brightness(1.15);transform:translateY(-1px)} input,select{color-scheme:dark}`}</style>
     <div style={{ maxWidth: 1180, margin: "0 auto" }}>
       <header style={{ display: "flex", alignItems: "center", gap: 14, padding: "24px 0", borderBottom: "1px solid #182630", flexWrap: "wrap" }}>
         <button className="geo-btn" onClick={() => navigate("/")} style={{ ...muted, background: "transparent", border: "1px solid #263c47", borderRadius: 9, padding: "9px 12px", cursor: "pointer" }}>← GODMODE</button>
