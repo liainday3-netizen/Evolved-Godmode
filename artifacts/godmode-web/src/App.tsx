@@ -5,6 +5,7 @@ import Pricing from "@/pages/Pricing";
 import Community from "@/pages/Community";
 import CodeGen from "@/pages/CodeGen";
 import TradingBot from "@/pages/TradingBot";
+import Geometria from "@/pages/Geometria";
 import ImageStudio from "@/pages/ImageStudio";
 import Privacy from "@/pages/Privacy";
 
@@ -17,22 +18,17 @@ function Router() {
       <Route path="/community" component={Community} />
       <Route path="/codegen" component={CodeGen} />
       <Route path="/trading" component={TradingBot} />
+      <Route path="/geometria" component={Geometria} />
       <Route path="/studio" component={ImageStudio} />
       <Route path="/privacy" component={Privacy} />
-      <Route>
-        <Home />
-      </Route>
+      <Route><Home /></Route>
     </Switch>
   );
 }
 
 function App() {
   const base = import.meta.env.BASE_URL?.replace(/\/$/, "") ?? "";
-  return (
-    <WouterRouter base={base}>
-      <Router />
-    </WouterRouter>
-  );
+  return <WouterRouter base={base}><Router /></WouterRouter>;
 }
 
 export default App;
