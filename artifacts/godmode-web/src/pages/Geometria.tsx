@@ -37,7 +37,11 @@ export default function Geometria() {
   const [chainId, setChainId] = useState("");
   const [walletError, setWalletError] = useState("");
   const [network, setNetwork] = useState("base");
-  const [tab, setTab] = useState("swap");
+  const [tab, setTab] = useState("markets");
+  const [marketRows, setMarketRows] = useState<Array<{id:string;symbol:string;name:string;current_price:number;price_change_percentage_24h:number;total_volume:number;market_cap:number}>>([]);
+  const [marketLoading, setMarketLoading] = useState(false);
+  const [marketError, setMarketError] = useState("");
+  const [copied, setCopied] = useState(false);
   const [from, setFrom] = useState("ETH");
   const [to, setTo] = useState("GEO");
   const [amount, setAmount] = useState("");
@@ -46,6 +50,29 @@ export default function Geometria() {
   const [walletFamily, setWalletFamily] = useState<"evm" | "solana" | "">("");
 
   const selectedNetwork = networks.find((item) => item.id === network) ?? networks[1];
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadMarkets = async () => {
+      setMarketLoading(true);
+      try {
+        const response = await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=12&page=1&sparkline=false");
+        if (!response.ok) throw new Error(response.status === 429 ? "Market feed rate limited. Retrying shortly." : "Market feed temporarily unavailable.");
+        const data = await response.json();
+        if (!cancelled) { setMarketRows(Array.isArray(data) ? data : []); setMarketError(""); }
+      } catch (error) { if (!cancelled) setMarketError(error instanceof Error ? error.message : "Unable to load market feed."); }
+      finally { if (!cancelled) setMarketLoading(false); }
+    };
+    void loadMarkets();
+    const timer = window.setInterval(loadMarkets, 60000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, []);
+
+  const copyAddress = async () => {
+    if (!account) return;
+    try { await navigator.clipboard.writeText(account); setCopied(true); window.setTimeout(() => setCopied(false), 1800); }
+    catch { setWalletError("Clipboard unavailable. Select and copy the address manually."); }
+  };
   const isSolana = selectedNetwork.family === "solana";
 
   useEffect(() => {
@@ -165,8 +192,31 @@ export default function Geometria() {
             <select value={network} onChange={(e) => { setNetwork(e.target.value); setAccount(""); setChainId(""); setWalletFamily(""); setWalletError(""); }} style={{ background: "#0a141b", border: "1px solid #28505a", borderRadius: 8, padding: "9px 12px" }}>{networks.map((n) => <option key={n.id} value={n.id}>{n.name}</option>)}</select>
           </div>
           <div className="geo-tabs" style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: 7, margin: "18px 0" }}>
-            {["swap", "liquidity", "portfolio", "markets"].map((item) => <button key={item} className="geo-btn" onClick={() => switchTab(item)} style={{ background: tab === item ? "#10343b" : "#0b151d", border: "1px solid " + (tab === item ? "#167f89" : "#21333d"), color: tab === item ? "#aafaff" : "#91a4ae", padding: "11px 8px", borderRadius: 8, textTransform: "uppercase", fontSize: 10, fontWeight: 800, letterSpacing: 1, cursor: "pointer" }}>{item}</button>)}
+            {["swap", "deposit", "liquidity", "portfolio", "markets"].map((item) => <button key={item} className="geo-btn" onClick={() => switchTab(item)} style={{ background: tab === item ? "#10343b" : "#0b151d", border: "1px solid " + (tab === item ? "#167f89" : "#21333d"), color: tab === item ? "#aafaff" : "#91a4ae", padding: "11px 8px", borderRadius: 8, textTransform: "uppercase", fontSize: 10, fontWeight: 800, letterSpacing: 1, cursor: "pointer" }}>{item}</button>)}
           </div>
+          {tab === "deposit" && <div style={{ display: "grid", gap: 12 }}>
+            <div style={{fontWeight:800,fontSize:18}}>Receive assets to your wallet</div>
+            <p style={{...muted,lineHeight:1.7}}>This is a self-custody receive flow. Your deposit address is the public address of the wallet you connected. GEOMETRIA does not receive, pool, or hold your funds.</p>
+            <div style={{background:"#091219",border:"1px solid #28505a",borderRadius:10,padding:14}}>
+              <div style={muted}>NETWORK SELECTED</div><div style={{fontWeight:800,marginTop:5}}>{selectedNetwork.name}</div>
+              <div style={{...muted,marginTop:14}}>YOUR RECEIVING ADDRESS</div>
+              <div style={{wordBreak:"break-all",fontSize:13,marginTop:7,color:account?"#bafaff":"#e6c276"}}>{account || "Connect your wallet to display its public receiving address."}</div>
+              <button disabled={!account} onClick={copyAddress} style={{marginTop:12,background:"#10343b",border:"1px solid #167f89",color:"#bafaff",borderRadius:8,padding:"10px 14px",fontWeight:800,opacity:account?1:.5}}>{copied?"Address copied":"Copy receiving address"}</button>
+            </div>
+            <div style={{background:"#2a2010",border:"1px solid #71552a",borderRadius:9,padding:12,color:"#f2d59a",fontSize:12,lineHeight:1.7}}>Network safety: only send assets supported by the selected network. Sending an asset on the wrong chain or to an incompatible address can result in permanent loss. Confirm the network and address in your wallet before sending. Test with a small amount first.</div>
+            <div style={muted}>No app-controlled deposit address or smart-contract vault is configured. Contract deposits and cross-chain bridges remain disabled pending independent security review.</div>
+          </div>}
+          {tab === "markets" && <div style={{display:"grid",gap:8}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8}}><strong>Global market snapshot</strong><span style={{...muted}}>{marketLoading?"Refreshing…":"Auto-refresh: 60s"}</span></div>
+            {marketError && <div role="status" style={{color:"#e6c276",fontSize:12}}>{marketError}</div>}
+            {marketRows.length===0 && <div style={muted}>Waiting for market data provider…</div>}
+            {marketRows.map((coin)=> <div key={coin.id} style={{display:"grid",gridTemplateColumns:"minmax(90px,1fr) auto auto",gap:10,alignItems:"center",borderBottom:"1px solid #1b2c35",padding:"10px 0"}}>
+              <div><div style={{fontWeight:750,fontSize:13}}>{coin.name}</div><div style={muted}>{coin.symbol.toUpperCase()}</div></div>
+              <div style={{textAlign:"right",fontVariantNumeric:"tabular-nums",fontSize:13}}>${Number(coin.current_price).toLocaleString(undefined,{maximumFractionDigits:6})}</div>
+              <div style={{textAlign:"right",fontSize:12,color:coin.price_change_percentage_24h>=0?"#36df9b":"#ff8d8d"}}>{Number(coin.price_change_percentage_24h).toFixed(2)}%</div>
+            </div>)}
+            <div style={muted}>Source: CoinGecko public market API. Indicative global prices, not executable DEX quotes. Availability and refresh limits depend on the provider.</div>
+          </div>}
           {tab === "swap" && <div style={{ display: "grid", gap: 10 }}>
             <label style={muted}>YOU PAY</label>
             <div style={{ display: "flex", gap: 8, background: "#091219", border: "1px solid #223b46", borderRadius: 10, padding: 13 }}>
@@ -182,7 +232,7 @@ export default function Geometria() {
             <div style={{ ...muted, background: "#101c23", padding: 12, borderRadius: 8, lineHeight: 1.6 }}>Quote unavailable until a verified {activeNetwork.name} router, token list and liquidity source are configured. No estimated rate is fabricated.</div>
             <button disabled style={{ background: "#16444a", color: "#78aeb2", border: 0, borderRadius: 9, padding: 14, fontWeight: 800, cursor: "not-allowed" }}>Swap unavailable — integration pending</button>
           </div>}
-          {tab !== "swap" && <div style={{ ...muted, minHeight: 170, display: "grid", placeItems: "center", textAlign: "center", lineHeight: 1.8, padding: 18 }}>{notice}</div>}
+          {tab === "liquidity" || tab === "portfolio" ? <div style={{ ...muted, minHeight: 170, display: "grid", placeItems: "center", textAlign: "center", lineHeight: 1.8, padding: 18 }}>{notice}</div> : null}
           <div style={{ ...muted, marginTop: 15, borderTop: "1px solid #1b2c35", paddingTop: 12 }}>Network status: {activeNetwork?.status}</div>
         </section>
 
